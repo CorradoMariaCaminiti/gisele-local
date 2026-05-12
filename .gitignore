@@ -1,0 +1,34 @@
+# Virtual environment (Windows local install)
+gisele_env/
+venv/
+.venv/
+
+# Python bytecode and caches
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.cache.sqlite
+*.log
+
+# Pipeline outputs (regenerated on each run)
+code/outputs/
+
+# Archived clutter, not part of the repo
+_others/
+
+# Editor and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Replit
+.config/
+.upm/
+.breakpoints
+poetry.lock
+
+# Don't commit the OneDrive lock files
+~$*

@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>GISEle Local — Lacor LV Network Designer</title>
+  <meta name="description" content="Open-source low-voltage electricity network design tool. Routes feeders, sizes conductors, runs power flow. Demonstrated on the Lacor hospital area in Uganda." />
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+</head>
+<body>
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="logo">⚡</span>
+      <div class="brand-text">
+        <span class="brand-title">GISEle Local</span>
+        <span class="brand-version">v0.1 · Lacor case study</span>
+      </div>
+    </div>
+    <nav class="topbar-nav">
+      <button class="link-btn" data-jump-tab="methodology">Methodology</button>
+      <button class="link-btn" data-jump-tab="data">Data</button>
+      <button class="link-btn" id="about-btn">About</button>
+      <a href="https://github.com/darlainedeme/gisele-local" target="_blank" rel="noopener" class="link-btn primary-link">GitHub ↗</a>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+
+      <section class="about-card">
+        <h2>What is this?</h2>
+        <p>
+          A demonstrator that designs the low-voltage distribution network of a settlement
+          starting from buildings, roads, and one substation. It picks feeder topology,
+          conductor sizes, and breakers, then validates with a load flow.
+        </p>
+        <p class="muted">
+          Current case: <strong>Lacor Hospital area, Gulu, Uganda</strong>. The methodology generalizes,
+          this build is hardcoded to Lacor for now.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>Pipeline parameters</h2>
+
+        <div class="control">
+          <label>
+            Number of feeders
+            <span class="val" id="nf-val">5</span>
+            <span class="tip" data-tip="How many independent feeders to split the network into. More feeders mean shorter runs and smaller conductors, but more breakers at the substation.">i</span>
+          </label>
+          <input id="n_feeders" type="range" min="3" max="10" value="5" />
+        </div>
+
+        <div class="control">
+          <label>
+            Capacity factor
+            <span class="val" id="cf-val">0.60</span>
+            <span class="tip" data-tip="Fraction of nominal load assumed coincident at any moment. 1.0 = every customer at peak simultaneously (worst case). 0.6 is a common diversified value.">i</span>
+          </label>
+          <input id="CF" type="range" min="0.3" max="1.0" step="0.05" value="0.6" />
+        </div>
+
+        <div class="control">
+          <label>
+            Min voltage (pu)
+            <span class="val" id="vm-val">0.95</span>
+            <span class="tip" data-tip="Acceptable lowest bus voltage in per-unit. 0.95 = 95% of nominal (361 V on a 380 V system). Lower values let the optimization use cheaper conductors.">i</span>
+          </label>
+          <input id="Vm_min" type="range" min="0.85" max="0.97" step="0.01" value="0.95" />
+        </div>
+
+        <button id="run-btn" class="primary">Run pipeline</button>
+        <div id="status" class="status">Ready. Inputs visible on the map.</div>
+        <p class="muted small">A run takes 1-3 minutes locally. The page stays responsive.</p>
+      </section>
+
+      <section class="section">
+        <h2>Last run summary</h2>
+        <div class="summary">
+          <div class="metric"><span class="lbl">Status</span><span class="val" id="m-status">—</span></div>
+          <div class="metric"><span class="lbl" data-tip="Lowest bus voltage achieved across the network">Vmin (pu)</span><span class="val" id="m-vmin">—</span></div>
+          <div class="metric"><span class="lbl" data-tip="Total cable length across all feeders">Total length</span><span class="val" id="m-len">—</span></div>
+          <div class="metric"><span class="lbl" data-tip="How many conductor-upgrade cycles the convergence loop did">Iterations</span><span class="val" id="m-iter">—</span></div>
+          <div class="metric"><span class="lbl" data-tip="Minimum transformer rating to feed all feeders together">Trafo size</span><span class="val" id="m-trafo">—</span></div>
+        </div>
+      </section>
+
+    </aside>
+
+    <main class="main">
+
+      <nav class="tabs">
+        <button class="tab active" data-tab="map">🗺️ Map</button>
+        <button class="tab" data-tab="charts">📊 Charts</button>
+        <button class="tab" data-tab="tables">📋 Tables</button>
+        <button class="tab" data-tab="methodology">📐 Methodology</button>
+        <button class="tab" data-tab="data">📁 Data</button>
+        <button class="tab" data-tab="logs">📜 Logs</button>
+      </nav>
+
+      <!-- MAP -->
+      <section id="tab-map" class="tab-content active">
+        <div id="map"></div>
+        <div class="map-legend">
+          <h4>Legend</h4>
+          <div class="legend-grid">
+            <div class="legend-row">
+              <span class="swatch" style="background:#3b82f6; border-radius:50%;"></span>
+              <div><strong>Loads</strong> — building demand points. Marker size scaled by P [kW].</div>
+            </div>
+            <div class="legend-row">
+              <span class="swatch substation-swatch">★</span>
+              <div><strong>Substation</strong> — LV root node (MV/LV transformer secondary).</div>
+            </div>
+            <div class="legend-row">
+              <span class="swatch" style="background:#6b7280; height:3px; margin-top:9px;"></span>
+              <div><strong>Roads</strong> — preferred cable corridors.</div>
+            </div>
+            <div class="legend-row">
+              <span class="swatch" style="background:#fef3c7; border:1px solid #d4a574;"></span>
+              <div><strong>Buildings</strong> — OSM footprints, visual context only.</div>
+            </div>
+            <div class="legend-row">
+              <span class="swatch" style="background:#1e3a8a; height:2px; border-top:1px dashed #1e3a8a; background:none;"></span>
+              <div><strong>Steiner tree</strong> — the underlying minimum-weight tree before clustering into feeders. Hidden by default.</div>
+            </div>
+            <div class="legend-row">
+              <span class="swatch feeder-swatch"></span>
+              <div><strong>Feeders</strong> — final LV lines. Color = feeder ID. Line thickness = conductor cross-section (thicker = bigger cable).</div>
+            </div>
+          </div>
+          <p class="muted small">Click any feeder segment or load for details. Toggle layers in the top-right control.</p>
+        </div>
+      </section>
+
+      <!-- CHARTS -->
+      <section id="tab-charts" class="tab-content">
+        <div class="page-intro">
+          <h2>Network metrics</h2>
+          <p>Three views of how the optimization sized and balanced the network.</p>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <h4>Cable inventory by conductor type</h4>
+            <p>Total meters of each NAYY conductor the optimization picked. Heavier conductors only show up where load demands it.</p>
+          </div>
+          <div id="chart-conductors"></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <h4>Voltage convergence</h4>
+            <p>Each iteration the algorithm upgrades the worst-voltage segment's conductor and re-runs the load flow. Converged means every bus is at or above the threshold (red dashed line).</p>
+          </div>
+          <div id="chart-vmin"></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <h4>Length per feeder</h4>
+            <p>How the total length splits across feeders. A well-balanced design has feeders of similar length and similar demand.</p>
+          </div>
+          <div id="chart-feeders"></div>
+        </div>
+      </section>
+
+      <!-- TABLES -->
+      <section id="tab-tables" class="tab-content">
+        <div class="page-intro">
+          <h2>Tabular detail</h2>
+          <p>The two tables behind the map.</p>
+        </div>
+        <div class="table-card">
+          <h3>Conductor inventory</h3>
+          <p class="muted small">Total length installed per conductor type.</p>
+          <div id="table-conductors"></div>
+        </div>
+        <div class="table-card">
+          <h3>Feeders detail</h3>
+          <p class="muted small">One row per cable segment. Feeder = cluster ID. Conductor = picked size. Breaker = upstream protection. I = current. P = active power. length = segment length in meters.</p>
+          <div id="table-feeders"></div>
+        </div>
+      </section>
+
+      <!-- METHODOLOGY -->
+      <section id="tab-methodology" class="tab-content">
+        <div class="page-intro">
+          <h2>How the pipeline works</h2>
+          <p>Open-source LV network design in ten stages. Adapted from the GISEle methodology (Politecnico di Milano) and originally developed for the Lacor hospital case by Aleksandar Dimovski.</p>
+        </div>
+
+        <ol class="stages">
+          <li>
+            <strong>Load + reproject inputs.</strong>
+            Read building loads, road network, substation. Reproject to UTM 36N so distances are in meters.
+          </li>
+          <li>
+            <strong>Discretize roads.</strong>
+            Split each road into segments of max 30 m. This creates a dense graph of candidate cable nodes along all roads.
+          </li>
+          <li>
+            <strong>Add intersection nodes.</strong>
+            Where two roads cross, insert a node so the graph is planar.
+          </li>
+          <li>
+            <strong>Connect loads to the network.</strong>
+            Delaunay triangulation between substation, street nodes, and load points. Edges get weights: roads × 0.05 (cheap, encouraged), load-to-load Delaunay × 1.0, mixed × 0.5. The weighting nudges the routing onto roads.
+          </li>
+          <li>
+            <strong>Steiner tree.</strong>
+            NetworkX finds the minimum-weight tree connecting every load to the substation. This is the topological backbone.
+          </li>
+          <li>
+            <strong>Compute load momentum.</strong>
+            Each node carries momentum = load × distance to root. Used as the cost metric for the next step.
+          </li>
+          <li>
+            <strong>Cluster into N feeders.</strong>
+            Recursive momentum-balanced bisection of the Steiner tree. Each cut produces a chunk of ~1/N of total momentum.
+          </li>
+          <li>
+            <strong>Per-feeder Steiner subtrees.</strong>
+            For each cluster, rebuild a Steiner tree restricted to its loads + the root.
+          </li>
+          <li>
+            <strong>Initial cable sizing.</strong>
+            Pandapower load flow with a placeholder conductor gives current per segment. From current, pick a breaker (60-800 A) and the smallest NAYY conductor (50/70/120/150 mm²) that can carry it.
+          </li>
+          <li>
+            <strong>Iterative power-flow convergence.</strong>
+            Real pandapower power flow. If Vmin &lt; threshold or short-circuit ratio &lt; 3, walk from root to the worst-voltage bus and upgrade the conductor where the cost-to-fix is smallest. Repeat until converged or no upgrade possible.
+          </li>
+        </ol>
+
+        <div class="callout">
+          <h4>What this is, and isn't</h4>
+          <p>
+            This is a <strong>design tool</strong>: given loads + roads + a substation, it returns a layout, conductor sizes, and breakers that respect voltage and short-circuit constraints.
+          </p>
+          <p>
+            It is <strong>not</strong> a power systems simulator (no time-series, no transients), not a cost optimizer (it minimizes length, not capex), and not yet a master planner (the area and substation location are fixed inputs).
+          </p>
+        </div>
+
+        <div class="callout">
+          <h4>Where it's headed</h4>
+          <p>Roadmap toward GISEle Local v1: arbitrary area selection (draw a polygon, fetch OSM data on the fly), substation placement as a decision variable, productive-use overlays from satellite, capex/opex and tariff modeling. The case-locked Lacor build is the proving ground.</p>
+        </div>
+      </section>
+
+      <!-- DATA -->
+      <section id="tab-data" class="tab-content">
+        <div class="page-intro">
+          <h2>Input data</h2>
+          <p>What feeds the pipeline. Click each layer name on the map to see individual features.</p>
+        </div>
+        <div id="data-cards" class="data-cards"></div>
+
+        <div class="table-card">
+          <h3>Coordinate systems</h3>
+          <p>All inputs come in EPSG:4326 (WGS84 lat/lon). The pipeline reprojects to EPSG:32636 (UTM 36N) internally so that distances are in meters and the Steiner tree, Delaunay triangulation, and power-flow length calculations are correct.</p>
+        </div>
+
+        <div class="table-card">
+          <h3>Hardcoded for now</h3>
+          <p>
+            The cable catalog (NAYY 4x50/70/120/150 SE), the breaker series (60-800 A), the routing weights (0.05/0.5/1.0), and the line impedances live in the Python code, not in the data folder. Editing them means editing <code>code/main.py</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- LOGS -->
+      <section id="tab-logs" class="tab-content">
+        <div class="page-intro">
+          <h2>Run logs</h2>
+          <p>Captured stdout from the latest pipeline run. Useful for diagnosing convergence issues.</p>
+        </div>
+        <pre id="log-output">No run yet. Click "Run pipeline" in the sidebar.</pre>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- About modal -->
+  <div id="about-modal" class="modal" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <button class="modal-close" id="about-close">×</button>
+      <h2>About GISEle Local</h2>
+      <p>
+        GISEle is a GIS-based electrification planning toolkit developed at the Politecnico di Milano.
+        The original GISEle covers the full chain from satellite-derived population to medium-voltage corridors.
+        <strong>GISEle Local</strong> is the part of that toolkit that designs the low-voltage network inside one settlement: feeder topology, conductor sizing, protection, validated by load flow.
+      </p>
+      <p>
+        This web app is a prototype interface around the Python codebase originally written by Aleksandar Dimovski (Politecnico di Milano) for the Lacor hospital case, with methodology extensions tracked in Hiba's master thesis.
+      </p>
+      <p>
+        Built and maintained by <a href="https://www.linkedin.com/in/darlainedeme" target="_blank" rel="noopener">Darlain Edeme</a> as part of the GISEle Local development effort, in collaboration with the Politecnico di Milano electrical engineering group (Marco Merlo, Alberto Berizzi, Corrado Caminiti).
+      </p>
+      <p>
+        Open source. Pull requests welcome.
+      </p>
+      <div class="modal-actions">
+        <a href="https://github.com/darlainedeme/gisele-local" target="_blank" rel="noopener" class="primary-link">GitHub repo ↗</a>
+        <a href="https://github.com/darlainedeme/gisele-local/issues" target="_blank" rel="noopener" class="primary-link">Report an issue ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

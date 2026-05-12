@@ -1,0 +1,22 @@
+modules = ["python-3.11"]
+
+run = "cd code && python app.py"
+
+[deployment]
+deploymentTarget = "gce"
+run = ["sh", "-c", "cd code && python app.py"]
+ignorePorts = false
+
+[[ports]]
+localPort = 8000
+externalPort = 80
+
+[env]
+PYTHONUNBUFFERED = "1"
+HOST = "0.0.0.0"
+
+[nix]
+channel = "stable-24_05"
+
+[unitTest]
+language = "python3"
