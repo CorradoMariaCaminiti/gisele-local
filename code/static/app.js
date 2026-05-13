@@ -801,7 +801,9 @@ function setupFileUpload() {
 // =========================================================================
 function setupControls() {
   // Slider display sync
-  $("n_feeders").addEventListener("input", e => $("n_feeders_val").textContent = e.target.value);
+  $("n_feeders").addEventListener("input", e => {
+    $("n_feeders_val").textContent = e.target.value;
+  });
   $("CF").addEventListener("input",       e => $("CF_val").textContent = parseFloat(e.target.value).toFixed(2));
   $("Vm_min").addEventListener("input",   e => $("Vm_min_val").textContent = parseFloat(e.target.value).toFixed(2));
 
