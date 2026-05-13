@@ -39,3 +39,9 @@ poetry.lock
 
 # Don't commit the OneDrive lock files
 ~$*
+
+# Internal planning documents (not relevant to users)
+ROADMAP.md
+
+# Background reference material (not needed to run the app)
+reference/
