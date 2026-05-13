@@ -1,12 +1,14 @@
 @echo off
 setlocal
-call "%~dp0..\gisele_env\Scripts\activate.bat"
-if errorlevel 1 (
-    echo Failed to activate Python env 'gisele_env'. Make sure the env exists.
+set PYTHON=%~dp0..\gisele_env\Scripts\python.exe
+if not exist "%PYTHON%" (
+    echo ERROR: gisele_env not found at %PYTHON%
+    echo Run: python -m venv gisele_env  then  pip install -r requirements.txt
     pause
     exit /b 1
 )
 cd /d "%~dp0"
 echo Starting GISEle Local on http://localhost:8000
-python app.py
-endlocal
+echo Press Ctrl+C to stop.
+"%PYTHON%" app.py
+pause

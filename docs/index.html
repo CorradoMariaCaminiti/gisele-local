@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>GISEle Local — open-source LV network design</title>
-  <meta name="description" content="Open-source low-voltage electricity network design tool. Routes feeders, sizes conductors, runs power flow. Demonstrated on Lacor hospital, Uganda." />
+  <meta name="description" content="Open-source low-voltage electricity network design tool. Routes feeders, sizes conductors, runs power flow. Bring your own buildings, roads, and substation, or use the bundled sample." />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -227,7 +227,7 @@
         <a href="#" class="btn btn-primary" id="try-live">Try the live demo →</a>
         <a href="https://github.com/darlainedeme/gisele-local" class="btn btn-secondary" target="_blank" rel="noopener">View on GitHub</a>
       </div>
-      <img src="../reference/Images/Solution_5_feeders_1.jpeg" alt="GISEle Local output: five LV feeders routed across Lacor hospital area" class="hero-screenshot" />
+      <img src="../reference/Images/Solution_5_feeders_1.jpeg" alt="GISEle Local output: five LV feeders, conductor sizes chosen to meet voltage constraints" class="hero-screenshot" />
     </div>
   </section>
 
@@ -290,12 +290,12 @@
     <div class="container">
       <h2>Gallery</h2>
       <p class="section-intro">
-        Sample outputs from the Lacor hospital case study in Gulu, Uganda.
+        Sample outputs from the bundled dataset (Lacor hospital area, Gulu, Uganda). Swap in your own files to design any other area.
       </p>
       <div class="gallery">
         <figure>
           <img src="../reference/Images/Lacor_input.jpeg" alt="Input data" />
-          <figcaption>Inputs: 189 building demand points, OSM roads, one substation at the Lacor hospital.</figcaption>
+          <figcaption>Inputs from the bundled sample: 189 building demand points, OSM roads, one substation.</figcaption>
         </figure>
         <figure>
           <img src="../reference/Images/topological_output.jpeg" alt="Steiner tree output" />
@@ -313,7 +313,7 @@
   <section id="run" class="try-it">
     <h2>Try it now</h2>
     <p>
-      Run the live demo in your browser, or clone the repo and launch locally. The Lacor case is wired in by default. Pick another area in a future release.
+      Run the live demo in your browser, or clone the repo and launch locally. A sample dataset (Lacor hospital area, Uganda) ships in <code class="inline">data/</code>. Drop your own files in there with the same names to design any other area.
     </p>
     <div class="cta-row" style="display: flex; gap: 0.8rem; justify-content: center; flex-wrap: wrap;">
       <a href="#" class="btn btn-primary" id="try-live-2">Open live demo</a>

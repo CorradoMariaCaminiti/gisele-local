@@ -422,14 +422,22 @@ def short_circuit_check(feeder,root):
     print(f"The highest ratio short circuit to nominal current of circuit breaker is in busbar {max_ratio_busbar} and has a value of {i_ratio_max}.")
 
 
-def run_pipeline(base_path, output_dir, n_feeders=5, CF=0.6, Vm_min=0.95):
+def _auto_utm_crs(gdf: gpd.GeoDataFrame) -> str:
+    """Return the EPSG code for the UTM zone that best covers the GeoDataFrame centroid."""
+    centroid = gdf.to_crs("EPSG:4326").geometry.union_all().centroid
+    zone = int((centroid.x + 180) / 6) + 1
+    epsg = 32600 + zone if centroid.y >= 0 else 32700 + zone
+    return f"EPSG:{epsg}"
+
+
+def run_pipeline(data_dir, output_dir, n_feeders=5, CF=0.6, Vm_min=0.95, target_crs=None):
     """
     Run the full LV routing pipeline.
 
     Parameters
     ----------
-    base_path : pathlib.Path
-        Folder containing Loads_final.gpkg, roads/, substation.gpkg.
+    data_dir : pathlib.Path
+        Folder containing loads.gpkg, roads.shp, substation.gpkg.
     output_dir : pathlib.Path
         Folder where output .gpkg files will be written.
     n_feeders : int
@@ -438,6 +446,9 @@ def run_pipeline(base_path, output_dir, n_feeders=5, CF=0.6, Vm_min=0.95):
         Capacity factor.
     Vm_min : float
         Minimum acceptable bus voltage (pu).
+    target_crs : str or None
+        EPSG string (e.g. "EPSG:32636") to reproject all inputs into before running.
+        If None, auto-detected from the UTM zone of the loads centroid.
 
     Returns
     -------
@@ -446,17 +457,32 @@ def run_pipeline(base_path, output_dir, n_feeders=5, CF=0.6, Vm_min=0.95):
         fixed_roads, points, Vmin, total_length_m, conductor_distribution, n_iterations,
         v_min_progression, trafo_size_kVA, converged, iteration_log
     """
-    base_path = Path(base_path)
+    data_dir = Path(data_dir)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    uganda_Crs = 'EPSG:32636'
-    loads = gpd.read_file(str(base_path / "Loads_final.gpkg"))
-    streets = gpd.read_file(str(base_path / "roads"))
-    substation = gpd.read_file(str(base_path / "substation.gpkg"))
-    substation.to_crs(uganda_Crs, inplace=True)
-    streets.to_crs(uganda_Crs, inplace=True)
-    loads.to_crs(uganda_Crs, inplace=True)
+    loads = gpd.read_file(str(data_dir / "loads.gpkg"))
+    streets = gpd.read_file(str(data_dir / "roads.shp"))
+    substation = gpd.read_file(str(data_dir / "substation.gpkg"))
+
+    # Validate that inputs carry a CRS — fail fast with a clear message.
+    for name, gdf in [("loads", loads), ("roads", streets), ("substation", substation)]:
+        if gdf.crs is None:
+            raise ValueError(
+                f"Input file '{name}' has no CRS. Assign one before running "
+                f"(e.g. EPSG:4326 for WGS84)."
+            )
+
+    # Auto-detect UTM zone from the loads centroid if no CRS was specified.
+    if target_crs is None:
+        target_crs = _auto_utm_crs(loads)
+        print(f"CRS auto-detected: {target_crs}")
+    else:
+        print(f"CRS from user: {target_crs}")
+
+    substation.to_crs(target_crs, inplace=True)
+    streets.to_crs(target_crs, inplace=True)
+    loads.to_crs(target_crs, inplace=True)
 
     # Discretize roads into segments
     fixed_roads, gdf_points = lines_to_segments(streets, max_distance=30)
@@ -475,11 +501,11 @@ def run_pipeline(base_path, output_dir, n_feeders=5, CF=0.6, Vm_min=0.95):
     all_points = pd.concat([N_S, N_R, N_L], ignore_index=True)
     all_points.reset_index(inplace=True, drop=True)
     all_points['ID'] = all_points.index
-    all_points = gpd.GeoDataFrame(all_points, geometry='geometry', crs=uganda_Crs)
+    all_points = gpd.GeoDataFrame(all_points, geometry='geometry', crs=target_crs)
     all_points.to_file(str(output_dir / "all_points.gpkg"), driver='GPKG')
 
     # Delaunay triangulation
-    E_DT = delaunay_triangulation(all_points, uganda_Crs)
+    E_DT = delaunay_triangulation(all_points, target_crs)
     for i, row in E_DT.iterrows():
         type1 = all_points.loc[row['ID1'], 'Type']
         type2 = all_points.loc[row['ID2'], 'Type']
@@ -684,14 +710,15 @@ def run_pipeline(base_path, output_dir, n_feeders=5, CF=0.6, Vm_min=0.95):
         "trafo_size_kVA": float(trafo_size_minimum),
         "converged": bool(pf_check),
         "iteration_log": iteration_log,
+        "crs_used": target_crs,
     }
 
 
 if __name__ == "__main__":
-    # Relative paths: BASE = project root (where input gpkg/shp live), OUTPUT = code/outputs/
-    BASE = Path(__file__).resolve().parent.parent
+    # Relative paths: DATA = project root/data, OUTPUT = code/outputs/
+    DATA = Path(__file__).resolve().parent.parent / "data"
     OUTPUT = Path(__file__).resolve().parent / "outputs"
     OUTPUT.mkdir(exist_ok=True)
-    result = run_pipeline(BASE, OUTPUT, n_feeders=5, CF=0.6, Vm_min=0.95)
+    result = run_pipeline(DATA, OUTPUT, n_feeders=5, CF=0.6, Vm_min=0.95)
     if result:
         print(json.dumps({k: v for k, v in result.items() if not isinstance(v, list) or len(v) < 10}, indent=2, default=str))
